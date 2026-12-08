@@ -5,3 +5,9 @@ src/test.out.html
 src/config.test.json
 tests/*.png
 node_modules/
+
+# Servidor propio: claves, datos privados y archivos generados
+servidor/.env
+servidor/datos/
+servidor/web/
+servidor/respaldos/

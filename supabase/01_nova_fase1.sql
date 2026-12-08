@@ -81,8 +81,9 @@ begin
       end if;
       old_st := old.data->>'st'; new_st := new.data->>'st';
       if new_st is distinct from old_st and not public.is_admin() then
-        staff := (old.data->>'rid') = public.my_restaurant();
-        cust  := (old.data->>'cust') = auth.uid()::text;
+        -- coalesce: si quien consulta no tiene restaurante (null), NO es personal
+        staff := coalesce((old.data->>'rid') = public.my_restaurant(), false);
+        cust  := coalesce((old.data->>'cust') = auth.uid()::text, false);
         flow  := case when old.data->>'k' = 'hotel'
                       then array['nuevo','confirmada','hospedado','finalizada']
                       else array['nuevo','aceptado','preparando','en-camino','entregado'] end;
