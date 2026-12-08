@@ -111,6 +111,47 @@ begin
   return '{}'::json;
 end $$;
 
+-- PUT /auth/v1/user  {password}  (con sesión) → cambia la propia contraseña
+-- La página principal pide antes la contraseña actual y aplica su política fuerte.
+create or replace function auth_api.update_user(password text default null, data jsonb default null)
+returns json
+language plpgsql volatile security definer set search_path = auth, extensions, pg_temp as $$
+declare u auth.users;
+begin
+  if auth.uid() is null then raise sqlstate 'PT401' using message = 'Sesión requerida'; end if;
+  if update_user.password is not null then
+    if length(update_user.password) < 6 then
+      raise sqlstate 'PT422' using message = 'Password should be at least 6 characters';
+    end if;
+    if length(update_user.password) > 72 then
+      raise sqlstate 'PT422' using message = 'Password is too long (max 72)';
+    end if;
+    update auth.users set encrypted_password = extensions.crypt(update_user.password, extensions.gen_salt('bf', 10))
+     where id = auth.uid();
+  end if;
+  if update_user.data is not null then
+    update auth.users set raw_user_meta_data = raw_user_meta_data || update_user.data where id = auth.uid();
+  end if;
+  select * into u from auth.users where id = auth.uid();
+  if not found then raise sqlstate 'PT404' using message = 'User not found'; end if;
+  return json_build_object('id', u.id, 'email', u.email, 'user_metadata', u.raw_user_meta_data);
+end $$;
+
+-- Solo el servicio del servidor (service_role): poner contraseña nueva tras recuperar por correo.
+-- Cierra todas las sesiones abiertas de ese usuario.
+create or replace function auth_api.admin_set_password(p_uid uuid, p_password text)
+returns boolean
+language plpgsql volatile security definer set search_path = auth, extensions, pg_temp as $$
+begin
+  if length(coalesce(p_password, '')) not between 6 and 72 then
+    raise sqlstate 'PT422' using message = 'Password should be at least 6 characters';
+  end if;
+  update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf', 10)) where id = p_uid;
+  if not found then return false; end if;
+  update auth.refresh_tokens set revoked = true where user_id = p_uid and not revoked;
+  return true;
+end $$;
+
 -- Limpieza de tokens viejos (la llama respaldo.sh cada noche)
 create or replace function auth_api.limpiar_tokens() returns int
 language sql volatile security definer set search_path = auth, pg_temp as $$
@@ -122,7 +163,9 @@ revoke all on all functions in schema auth_api from public;
 grant execute on function auth_api.signup(text, text, jsonb),
                          auth_api.token_password(text, text),
                          auth_api.token_refresh(text) to anon, authenticated;
-grant execute on function auth_api.logout() to authenticated;
+grant execute on function auth_api.logout(), auth_api.update_user(text, jsonb) to authenticated;
+grant usage on schema auth_api to service_role;
+grant execute on function auth_api.admin_set_password(uuid, text) to service_role;
 
 -- PostgREST recarga su caché de funciones
 notify pgrst, 'reload schema';

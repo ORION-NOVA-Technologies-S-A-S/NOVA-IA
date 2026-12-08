@@ -1,6 +1,7 @@
-# NOVA Restaurantes y Hoteles · servidor propio de Orion Nova Technologies
+# Servidor propio de Orion Nova Technologies (reemplaza Supabase)
+# Sitios: NOVA Restaurantes y Hoteles (puerto 8080) y página principal (puerto 8081).
 # Uso:  cd servidor && ./instalar.sh        (la primera vez)
-#       docker compose up -d                (las demás veces)
+#       ./actualizar.sh                     (para traer cambios)
 name: nova
 
 services:
@@ -19,6 +20,7 @@ services:
       - ./db/init.sh:/docker-entrypoint-initdb.d/10_nova.sh:ro
       - ./db:/nova/db:ro
       - ../supabase:/nova/esquema:ro
+      - ${PRINCIPAL_DIR:-../../orion-master-plan}/supabase:/nova/principal:ro
       - ./datos:/nova/datos:ro
     # Solo accesible desde la misma VM (para administrar con psql/DBeaver). Nunca desde internet.
     ports:
@@ -44,15 +46,34 @@ services:
       PGRST_DB_CHANNEL_ENABLED: "true"
       PGRST_OPENAPI_MODE: disabled
 
+  # Reemplaza las Edge Functions de Supabase (cotizar, recuperar-clave). Sin dependencias externas.
+  funciones:
+    image: node:22-alpine
+    restart: unless-stopped
+    depends_on: [postgrest]
+    working_dir: /app
+    command: ["node", "server.js"]
+    volumes:
+      - ./funciones:/app:ro
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      CORREO_REMITENTE: ${CORREO_REMITENTE:-}
+      CORREO_AVISOS: ${CORREO_AVISOS:-}
+      TZ: America/Bogota
+
   web:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    depends_on: [postgrest]
+    depends_on: [postgrest, funciones]
     volumes:
       - ./nginx/nova.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./web:/usr/share/nginx/html:ro
+      - ./nginx/api.inc:/etc/nginx/conf.d/api.inc:ro
+      - ./web/nova:/usr/share/nginx/nova:ro
+      - ./web/principal:/usr/share/nginx/principal:ro
     ports:
       - "${NOVA_PUERTO:-8080}:80"
+      - "${PRINCIPAL_PUERTO:-8081}:81"
 
   # Publica NOVA en internet sin abrir puertos del router (Cloudflare Tunnel).
   # Se activa con:  docker compose --profile publico up -d

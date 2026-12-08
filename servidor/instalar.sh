@@ -1,5 +1,5 @@
 #!/bin/bash
-# NOVA · instalación en el servidor (Ubuntu con Docker). Ejecutar desde la carpeta servidor/:
+# Orion Nova · instalación del servidor (Ubuntu con Docker). Ejecutar desde la carpeta servidor/:
 #   ./instalar.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,7 +16,14 @@ if [ ! -f .env ]; then
   echo ">> Creé .env con claves nuevas (guárdalo en un lugar seguro)."
 fi
 
-# 2) Página
+set -a; . ./.env; set +a
+PRINCIPAL_DIR="${PRINCIPAL_DIR:-../../orion-master-plan}"
+
+# 2) Páginas (NOVA y página principal)
+if [ ! -d "$PRINCIPAL_DIR" ]; then
+  echo ">> Clonando la página principal en $PRINCIPAL_DIR"
+  git clone https://github.com/ORION-NOVA-Technologies-S-A-S/orion-master-plan.git "$PRINCIPAL_DIR"
+fi
 ./preparar_web.sh
 
 # 3) Datos migrados
@@ -37,5 +44,6 @@ done
 ./verificar.sh
 IP=$(hostname -I | awk '{print $1}')
 echo
-echo "NOVA está corriendo:  http://$IP:${NOVA_PUERTO:-8080}"
+echo "NOVA Restaurantes y Hoteles:  http://$IP:${NOVA_PUERTO:-8080}"
+echo "Página principal:             http://$IP:${PRINCIPAL_PUERTO:-8081}"
 echo "Para publicarla en internet sigue LEEME.md, paso 5 (túnel de Cloudflare)."
