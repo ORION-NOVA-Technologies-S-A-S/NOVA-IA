@@ -5,11 +5,14 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 [ -f .env ] && set -a && . ./.env && set +a
-NOVA="${1:-http://localhost:${NOVA_PUERTO:-8080}}"
-PRIN="${2:-http://localhost:${PRINCIPAL_PUERTO:-8081}}"
+NOVA="${1:-http://127.0.0.1:${NOVA_PUERTO:-8080}}"
+PRIN="${2:-http://127.0.0.1:${PRINCIPAL_PUERTO:-8081}}"
 ok=0; mal=0
 chk() { if [ "$2" = "$3" ]; then echo "  OK    $1"; ok=$((ok+1)); else echo "  FALLA $1 (esperaba $3, llegó $2)"; mal=$((mal+1)); fi; }
-code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+code() { curl -s --retry 3 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' "$@"; }
+
+# Espera hasta 20 s a que Nginx responda (justo después de arrancar puede tardar un poco)
+for i in $(seq 1 20); do curl -s -o /dev/null "$NOVA/" && break; sleep 1; done
 
 echo "NOVA Restaurantes y Hoteles · $NOVA"
 chk "página"                     "$(code "$NOVA/")" 200

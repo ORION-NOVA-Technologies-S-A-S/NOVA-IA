@@ -36,7 +36,7 @@ docker compose up -d
 echo ">> Esperando a que la base esté lista…"
 for i in $(seq 1 60); do
   if docker compose exec -T db pg_isready -U postgres -d nova >/dev/null 2>&1 \
-     && curl -fsS "http://localhost:${NOVA_PUERTO:-8080}/rest/v1/docs?coll=eq.settings&select=path&limit=1" >/dev/null 2>&1; then
+     && curl -fsS "http://127.0.0.1:${NOVA_PUERTO:-8080}/rest/v1/docs?coll=eq.settings&select=path&limit=1" >/dev/null 2>&1; then
     break; fi
   sleep 2
 done
